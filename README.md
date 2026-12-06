@@ -21,8 +21,11 @@ A cada 5 níveis (um capítulo) uma imagem em pixel art fica completa.
 | --- | --- |
 | `scripts/level_gen.gd` | Gera o tabuleiro em camadas, a ordem de solução e a fila de caixas |
 | `scripts/flow_model.gd` | Regras: esteira, caixas, vitória e derrota (sem tela) |
-| `scripts/main.gd` | Desenho, toque e animações |
-| `scripts/candy_painter.gd` | Desenho dos doces: cor + formato |
+| `scripts/main.gd` | Layout, toque, HUD, combos e ligação entre eventos, efeitos e sons |
+| `scripts/board_3d.gd` | Mundo 3D: doces, esteira, caixas, partículas, luz e câmera |
+| `scripts/round_box.gd` | Malha 3D arredondada dos doces e caixas |
+| `scripts/sfx.gd` | Efeitos sonoros e música sintetizados por código |
+| `scripts/candy_painter.gd` | Cores e formatos dos doces |
 | `scripts/pictures.gd` | Imagens dos capítulos e quanto já foi pintado |
 | `tests/test_levels.gd` | Joga 300 níveis até o fim e confere que todos são vencíveis |
 
@@ -32,4 +35,4 @@ A cada push na `main`, o GitHub Actions roda os testes, gera o APK e publica num
 
 ## Status
 
-Fase 1 do GDD: protótipo de jogabilidade. Ainda sem monetização, som, meta ou arte final.
+Fase 1 do GDD: protótipo jogável em 3D, com efeitos, combos, música e sons. Ainda sem monetização e sem obstáculos.
