@@ -19,8 +19,8 @@ A cada 5 níveis (um capítulo) uma imagem em pixel art fica completa.
 
 | Arquivo | Papel |
 | --- | --- |
-| `scripts/level_gen.gd` | Gera o tabuleiro em camadas, a ordem de solução e a fila de coletores |
-| `scripts/flow_model.gd` | Regras: esteira, coletores, vitória e derrota (sem tela) |
+| `scripts/level_gen.gd` | Gera o tabuleiro em camadas, a ordem de solução e a fila de caixas |
+| `scripts/flow_model.gd` | Regras: esteira, caixas, vitória e derrota (sem tela) |
 | `scripts/main.gd` | Desenho, toque e animações |
 | `scripts/candy_painter.gd` | Desenho dos doces: cor + formato |
 | `scripts/pictures.gd` | Imagens dos capítulos e quanto já foi pintado |
