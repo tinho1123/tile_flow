@@ -442,6 +442,54 @@ func on_tap(id: int, slot: int) -> void:
 	refresh_dim()
 
 
+## Desfazer: o doce sai da esteira e volta para o seu lugar no tabuleiro.
+func on_returned(id: int, slot: int) -> void:
+	var node: Node3D = null
+	if _arriving.has(slot):
+		node = _arriving[slot]["node"]
+		_arriving.erase(slot)
+	else:
+		node = _belt_nodes[slot]
+		_belt_nodes[slot] = null
+		_belt_kind[slot] = -1
+	var kind := int(model.tiles[id]["kind"])
+	if node == null:
+		node = make_candy(kind, _tile_w)
+		add_child(node)
+	var target := tile_position(id)
+	var from := node.position
+	var tw := create_tween()
+	tw.tween_method(func(k: float) -> void:
+		node.position = from.lerp(target, k) + Vector3(0, sin(k * PI) * 1.0, 0)
+		node.scale = Vector3.ONE * lerpf(0.8, 1.0, k)
+		node.rotation.y = -k * TAU, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_tile_nodes[id] = node
+	refresh_dim()
+
+
+## Ímã: o doce sai do tabuleiro direto para a caixa.
+func on_magnet(id: int, c: int, kind: int) -> void:
+	var node: Node3D = _tile_nodes.get(id)
+	if node == null:
+		node = make_candy(kind, _tile_w)
+		add_child(node)
+		node.position = tile_position(id)
+	_tile_nodes.erase(id)
+	var st: Dictionary = _collectors[c]
+	var index: int = int(st["count"]) + int(st["pending"]) + _flyers_to(c)
+	var delay := -0.07 * _flyers.size()
+	_flyers.append({"node": node, "from": node.position, "to": _socket_pos(c, index % 3), "t": delay, "c": c, "kind": kind})
+	burst(node.position + Vector3(0, 0.3, 0), Color(0.6, 0.85, 1.0), 10, 1.5)
+	refresh_dim()
+
+
+## Brilho percorrendo a esteira (espaço extra, continuar).
+func belt_sparkle() -> void:
+	for i in 10:
+		var p: Vector2 = host.point_at(i / 10.0)
+		burst(to3(p, BELT_Y + 0.1), Color(1.0, 0.85, 0.4), 8, 1.8)
+
+
 func reject(id: int) -> void:
 	var node: Node3D = _tile_nodes.get(id)
 	if node == null:
@@ -641,6 +689,8 @@ func _update_flyers(delta: float) -> void:
 	var done: Array = []
 	for f in _flyers:
 		f["t"] += delta
+		if float(f["t"]) < 0.0:
+			continue
 		var k := clampf(f["t"] / DROP_TIME, 0.0, 1.0)
 		var node: Node3D = f["node"]
 		var e := 1.0 - pow(1.0 - k, 2)

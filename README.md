@@ -27,7 +27,21 @@ A cada 5 níveis (um capítulo) uma imagem em pixel art fica completa.
 | `scripts/sfx.gd` | Efeitos sonoros e música sintetizados por código |
 | `scripts/candy_painter.gd` | Cores e formatos dos doces |
 | `scripts/pictures.gd` | Imagens dos capítulos e quanto já foi pintado |
-| `tests/test_levels.gd` | Joga 300 níveis até o fim e confere que todos são vencíveis |
+| `scripts/save_data.gd` | Moedas, vidas, boosters, recompensa diária e compras salvas |
+| `scripts/monetization.gd` | Anúncios e compras (simulados) e regras de quando mostrar anúncio |
+| `scripts/remote_config.gd` | Preços, recompensas e regras de anúncio ajustáveis |
+| `scripts/ui_kit.gd` | Botões e painéis no estilo doce |
+| `tests/test_levels.gd` | Joga 300 níveis até o fim (com e sem boosters) e confere que todos são vencíveis |
+
+## Monetização
+
+Tudo pronto e **simulado**: o anúncio é uma tela de teste e a compra é uma confirmação. Para ativar de verdade, trocar as funções marcadas com `[REAL]` em `scripts/monetization.gd` pelos plugins do AdMob e do Google Play Billing.
+
+- **Vídeo com recompensa (opcional):** continuar após derrota, dobrar moedas, booster grátis, vida extra, moedas grátis.
+- **Anúncio entre níveis:** só a partir do nível 15, nunca na primeira sessão, só depois de vitória, no máximo a cada 3,5 min, nunca para quem já comprou algo.
+- **Loja:** pacote inicial (oferta única de 48h entre os níveis 10 e 20), sem anúncios, moedas, kit de boosters, vidas infinitas.
+- **Boosters:** Desfazer, Ímã e +2 lugares na esteira. Usar booster nunca deixa o nível impossível.
+- **Retenção:** presente diário de 7 dias, vidas que recarregam (só perde ao desistir), níveis difíceis a cada 5.
 
 ## Build
 
@@ -35,4 +49,4 @@ A cada push na `main`, o GitHub Actions roda os testes, gera o APK e publica num
 
 ## Status
 
-Fase 1 do GDD: protótipo jogável em 3D, com efeitos, combos, música e sons. Ainda sem monetização e sem obstáculos.
+Fase 1 do GDD: protótipo jogável em 3D, com efeitos, combos, música e sons. Monetização implementada em modo simulado. Ainda sem obstáculos.

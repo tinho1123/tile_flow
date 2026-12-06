@@ -14,17 +14,32 @@ const KIND_POOL := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 const MIN_TILES := 9
 
 
+static func is_hard(level: int) -> bool:
+	return level >= 5 and level % 5 == 0
+
+
+## Dificuldade em dente de serra: a cada 5 níveis um nível difícil (e o fim
+## de capítulo), com esteira menor, uma cor a mais e esteira mais rápida.
 static func params(level: int) -> Dictionary:
 	var n: int = maxi(level, 1)
+	var hard := is_hard(n)
+	var capacity := 7 if n < 10 else 6
+	var kinds := clampi(2 + n, 3, 8)
+	var speed := minf(1.6 + n * 0.04, 2.3)
+	if hard:
+		capacity -= 1
+		kinds = mini(kinds + 1, 9)
+		speed += 0.15
 	return {
 		"layers": clampi(1 + (n - 1) / 3, 1, 4),
 		"cols": 6 if n < 6 else 7,
 		"rows": 5 if n < 4 else 6,
 		"density": minf(0.6 + n * 0.025, 0.85),
-		"kinds": clampi(2 + n, 3, 8),
-		"capacity": 7 if n < 10 else 6,
+		"kinds": kinds,
+		"capacity": capacity,
 		"slots": 16,
-		"speed": minf(1.6 + n * 0.04, 2.3),
+		"speed": speed,
+		"hard": hard,
 	}
 
 

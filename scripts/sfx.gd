@@ -27,6 +27,8 @@ func _ready() -> void:
 	_streams["win"] = _make(_win, 1.9)
 	_streams["lose"] = _make(_lose, 1.3)
 	_streams["start"] = _make(_start_sweep, 0.7)
+	_streams["coin"] = _make(_coin, 0.35)
+	_streams["magic"] = _make(_magic, 0.8)
 	for i in 3:
 		_streams["ding%d" % i] = _make(_ding.bind([1046.5, 1318.5, 1568.0][i]), 0.5)
 	for i in 4:
@@ -126,6 +128,19 @@ func _done(t: float, k: float) -> float:
 	# brilho
 	v += _noise(t) * exp(-t * 30.0) * 0.04 * sin(TAU * 7000.0 * t)
 	return v
+
+
+func _coin(t: float) -> float:
+	var v := _bell(t, 1975.5, 14.0) * 0.22
+	if t > 0.07:
+		v += _bell(t - 0.07, 2637.0, 10.0) * 0.22
+	return v
+
+
+## Brilho mágico subindo (boosters).
+func _magic(t: float) -> float:
+	var f := 600.0 + 1800.0 * t
+	return (sin(TAU * f * t) * 0.5 + sin(TAU * f * 1.5 * t) * 0.25) * exp(-t * 4.0) * 0.25 * (0.6 + 0.4 * sin(TAU * 18.0 * t))
 
 
 func _reject(t: float) -> float:

@@ -40,5 +40,48 @@ func _init() -> void:
 		if m.state != "won":
 			push_error("nível %d: terminou '%s' em %.0fs" % [lv, m.state, time])
 			failures += 1
+		# Mesmo nível usando boosters ao acaso no meio da partida.
+		var b := FlowModel.new()
+		b.setup(lv)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = lv
+		time = 0.0
+		var used := 0
+		while b.state == "playing" and time < 600.0:
+			if rng.randf() < 0.01 and b.can_magnet():
+				b.magnet()
+				used += 1
+			if rng.randf() < 0.01 and b.can_undo():
+				b.undo()
+				used += 1
+			if b.occupied() < b.capacity:
+				var pick := _smart_pick(b, order)
+				if pick >= 0 and b.tap(pick) < 0:
+					push_error("nível %d (boosters): toque recusado" % lv)
+			b.step(1.0 / 30.0)
+			time += 1.0 / 30.0
+		if b.state != "won":
+			push_error("nível %d (boosters, %d usos): terminou '%s'" % [lv, used, b.state])
+			failures += 1
 	print("Níveis testados: %d · peças em média: %.1f · falhas: %d" % [count, float(total_tiles) / count, failures])
 	quit(1 if failures > 0 else 0)
+
+
+## Prefere um doce livre que alguma caixa aberta ainda precisa (descontando
+## o que já está na esteira); senão, segue a ordem de solução.
+func _smart_pick(m: FlowModel, order: Array) -> int:
+	var need := {}
+	for c in m.collector_kind.size():
+		var k := m.collector_kind[c]
+		if k >= 0:
+			need[k] = need.get(k, 0) + FlowModel.NEED - m.collector_count[c]
+	for s in m.slots:
+		if s >= 0 and need.has(s):
+			need[s] -= 1
+	for id in order:
+		if not m.gone.has(id) and m.is_free(id) and need.get(int(m.tiles[id]["kind"]), 0) > 0:
+			return id
+	for id in order:
+		if not m.gone.has(id) and m.is_free(id):
+			return id
+	return -1
