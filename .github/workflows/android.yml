@@ -1,0 +1,124 @@
+name: Build APK
+
+# A cada push na main: roda os testes, gera o APK e publica numa Release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.5.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache do Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android
+
+      - name: Baixar Godot e templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          curl -sSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -j templates.tpz "templates/android_release.apk" "templates/android_debug.apk" "templates/version.txt" -d "$dest"
+          rm templates.tpz
+
+      - name: Configurar SDK do Android no Godot
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.5.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          EOF
+          ls "${ANDROID_HOME}/build-tools" "${ANDROID_HOME}/platform-tools" | head
+
+      - name: Importar projeto
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Testes da lógica (300 níveis jogados até o fim)
+        run: ~/godot/godot --headless --path . -s tests/test_levels.gd -- 300
+
+      - name: Versão
+        id: version
+        run: |
+          base=$(grep -oP 'config/version="\K[^"]+' project.godot)
+          name="${base}.${GITHUB_RUN_NUMBER}"
+          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"${name}\"/" export_presets.cfg
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Preparar chave de assinatura
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "user=${KEY_ALIAS:-mahjong}" >> "$GITHUB_OUTPUT"
+            echo "kind=definitiva" >> "$GITHUB_OUTPUT"
+            echo "::add-mask::$KEYSTORE_PASS"
+            echo "Usando a chave definitiva dos secrets."
+          else
+            # Sem secrets: chave de TESTE versionada (android/test.keystore).
+            echo "path=$GITHUB_WORKSPACE/android/test.keystore" >> "$GITHUB_OUTPUT"
+            echo "user=mahjong" >> "$GITHUB_OUTPUT"
+            echo "kind=teste" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secrets da chave não configurados; assinando com a chave de teste."
+          fi
+
+      - name: Exportar APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ steps.keystore.outputs.path }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ steps.keystore.outputs.user }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'mahjong123' }}
+        run: |
+          mkdir -p build
+          ~/godot/godot --headless --path . --export-release "Android" build/tile-flow.apk
+          test -s build/tile-flow.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publicar Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Tile Flow ${{ steps.version.outputs.name }}
+          body: |
+            Protótipo do Tile Flow, gerado a partir do commit ${{ github.sha }} (assinatura: chave ${{ steps.keystore.outputs.kind }}).
+            No Android: baixe `tile-flow.apk` e abra para instalar.
+            (Pode ser preciso permitir "instalar apps desconhecidos" para o navegador.)
+          files: build/*.apk
+          make_latest: true
