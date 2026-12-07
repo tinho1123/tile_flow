@@ -21,10 +21,14 @@ const COLORS := [
 
 
 static func color(kind: int) -> Color:
+	if kind >= 100:
+		return Color(1.0, 0.95, 1.0)  # arco-íris
 	return COLORS[kind % COUNT]
 
 
 static func polygon(kind: int) -> PackedVector2Array:
+	if kind >= 100:
+		return _star(1.25, 0.55)
 	match kind % COUNT:
 		0: return _ngon(1.0, 28, 0.0)
 		1: return _ngon(1.1, 4, PI / 4)

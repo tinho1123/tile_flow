@@ -1,6 +1,6 @@
 class_name FlowModel
 extends RefCounted
-## Regras do Tile Flow, sem nada de tela (testável em modo headless).
+## Regras do Sugar Loop, sem nada de tela (testável em modo headless).
 ##
 ## A esteira é um laço com `slots.size()` posições que giram sem parar.
 ## Tocar numa peça livre a coloca numa posição vazia da esteira. Cada coletor
@@ -16,6 +16,8 @@ signal collector_done(collector: int, next_kind: int)
 signal won
 signal lost
 signal returned(tile_id: int, slot: int)
+signal wrap_changed(tile_id: int, left: int)
+signal rainbow_used(slot: int, collector: int, pulled: Array)
 signal magnet_pulled(tile_id: int, collector: int, kind: int)
 
 const ACTIVE := 3
@@ -35,6 +37,8 @@ var slots: PackedInt32Array = PackedInt32Array()
 var slot_tile: PackedInt32Array = PackedInt32Array()  ## peça em cada posição
 var history: Array = []                                ## peças tocadas, em ordem
 var revives := 0
+var closed := 0        ## caixas fechadas no nível
+var _stall_check := 0.0
 var capacity := 7
 var speed := 1.8  ## posições por segundo
 var offset := 0.0
@@ -65,6 +69,7 @@ func setup(level_number: int, seed_value: int = -1) -> void:
 	slot_tile.fill(-1)
 	history = []
 	revives = 0
+	closed = 0
 	offset = 0.0
 	full_travel = 0.0
 	state = "playing"
@@ -107,6 +112,15 @@ func is_free(id: int) -> bool:
 	return not gone.has(id) and LevelGen.is_free(tiles, id, gone)
 
 
+func is_wrapped(id: int) -> bool:
+	return int(tiles[id].get("wrap", 0)) > 0
+
+
+## Livre e não embrulhado: pode ser tocado.
+func tappable(id: int) -> bool:
+	return is_free(id) and not is_wrapped(id)
+
+
 func slot_frac(i: int) -> float:
 	return fposmod((i + offset) / slots.size(), 1.0)
 
@@ -130,7 +144,7 @@ func empty_slot_near(frac: float) -> int:
 func tap(id: int, slot: int = -1) -> int:
 	if state != "playing" or id < 0 or id >= tiles.size():
 		return -1
-	if not is_free(id) or occupied() >= capacity:
+	if not tappable(id) or occupied() >= capacity:
 		return -1
 	if slot < 0 or slots[slot] >= 0:
 		slot = empty_slot_near(0.0)
@@ -153,6 +167,13 @@ func step(dt: float) -> void:
 		if slots[i] < 0:
 			continue
 		var f := slot_frac(i)
+		if slots[i] == LevelGen.RAINBOW:
+			for c in collector_kind.size():
+				if fposmod(collector_frac[c] - f, 1.0) < move:
+					_deliver_rainbow(i, c)
+					delivered = true
+					break
+			continue
 		for c in collector_kind.size():
 			var kind := collector_kind[c]
 			if kind != slots[i] or collector_count[c] >= NEED:
@@ -175,6 +196,38 @@ func step(dt: float) -> void:
 	if alive_count() == 0 and occupied() == 0:
 		state = "won"
 		won.emit()
+		return
+
+	_stall_check += dt
+	if _stall_check >= 0.5:
+		_stall_check = 0.0
+		_unstall()
+
+
+## Salvaguarda: sem doce para tocar e nada na esteira que alguma caixa aceite,
+## os embrulhos diminuem sozinhos (assim o nível nunca trava).
+func _unstall() -> void:
+	var has_wrapped := false
+	for id in tiles.size():
+		if gone.has(id):
+			continue
+		if is_wrapped(id):
+			has_wrapped = true
+		elif is_free(id) and occupied() < capacity:
+			return
+	if not has_wrapped:
+		return
+	for s in slots:
+		if s == LevelGen.RAINBOW:
+			return
+		if s >= 0:
+			for c in collector_kind.size():
+				if collector_kind[c] == s and collector_count[c] < NEED:
+					return
+	for id in tiles.size():
+		if not gone.has(id) and is_wrapped(id):
+			tiles[id]["wrap"] = int(tiles[id]["wrap"]) - 1
+			wrap_changed.emit(id, int(tiles[id]["wrap"]))
 
 
 func _deliver(slot: int, c: int) -> void:
@@ -186,8 +239,34 @@ func _deliver(slot: int, c: int) -> void:
 	_check_full(c)
 
 
+## Arco-íris: some na caixa e puxa para ela os doces dessa cor da esteira.
+func _deliver_rainbow(slot: int, c: int) -> void:
+	slots[slot] = -1
+	slot_tile[slot] = -1
+	var kind := collector_kind[c]
+	var pulled: Array = []
+	for i in slots.size():
+		if kind < 0:
+			break
+		if collector_count[c] >= NEED:
+			break
+		if slots[i] == kind:
+			slots[i] = -1
+			slot_tile[i] = -1
+			collector_count[c] += 1
+			pulled.append(i)
+	rainbow_used.emit(slot, c, pulled)
+	if kind >= 0:
+		_check_full(c)
+
+
 func _check_full(c: int) -> void:
 	if collector_count[c] >= NEED:
+		closed += 1
+		for id in tiles.size():
+			if not gone.has(id) and is_wrapped(id):
+				tiles[id]["wrap"] = int(tiles[id]["wrap"]) - 1
+				wrap_changed.emit(id, int(tiles[id]["wrap"]))
 		var next := _pop_queue()
 		collector_kind[c] = next
 		collector_count[c] = 0
@@ -231,7 +310,7 @@ func magnet() -> int:
 			# Entre os livres dessa cor, o que a solução usaria primeiro.
 			var found := -1
 			for id in tiles.size():
-				if not gone.has(id) and int(tiles[id]["kind"]) == kind and is_free(id):
+				if not gone.has(id) and int(tiles[id]["kind"]) == kind and tappable(id):
 					if found < 0 or int(order_rank[id]) < int(order_rank[found]):
 						found = id
 			if found < 0:
@@ -274,6 +353,6 @@ func can_magnet() -> bool:
 		if kind < 0:
 			continue
 		for id in tiles.size():
-			if not gone.has(id) and int(tiles[id]["kind"]) == kind and is_free(id):
+			if not gone.has(id) and int(tiles[id]["kind"]) == kind and tappable(id):
 				return true
 	return false

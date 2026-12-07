@@ -1,5 +1,5 @@
 extends Control
-## Tela do Tile Flow. A regra mora em FlowModel, o 3D em Board3D, os sons em
+## Tela do Sugar Loop. A regra mora em FlowModel, o 3D em Board3D, os sons em
 ## Sfx, a economia em SaveData e anúncios/compras em Monetization. Aqui ficam
 ## o layout (em pixels de um plano virtual), o toque, o HUD, as telas modais e
 ## a ligação entre eventos, efeitos e sons.
@@ -26,6 +26,7 @@ var board := Board3D.new()
 var sfx := Sfx.new()
 var save := SaveData.new()
 var mon := Monetization.new()
+var tut := Tutorial.new()
 var level := 1
 
 # Layout do plano virtual (mesmas unidades do Control).
@@ -44,6 +45,7 @@ var was_warning := false
 var picture_pulse := 0.0
 var free_coins_left := FREE_COINS_PER_SESSION
 var level_coins := 0
+var tip_timer := 0.0
 
 var lbl_level: Label
 var lbl_lives: Label
@@ -78,10 +80,23 @@ func _ready() -> void:
 	box_panel.set_border_width_all(3)
 	box_panel.anti_aliasing = true
 	_make_ui()
+	tut.main = self
+	tut.save = save
+	add_child(tut)
 	model.absorbed.connect(board.on_absorbed)
 	model.collector_done.connect(board.on_collector_done)
 	model.returned.connect(board.on_returned)
 	model.magnet_pulled.connect(board.on_magnet)
+	model.wrap_changed.connect(func(id: int, left: int) -> void:
+		board.on_wrap_changed(id, left)
+		if left <= 0:
+			sfx.play("magic", 1.3, -4.0)
+			board.refresh_dim())
+	model.rainbow_used.connect(func(slot: int, c: int, pulled: Array) -> void:
+		board.on_rainbow_used(slot, c, pulled)
+		sfx.play("magic", 0.9)
+		if not pulled.is_empty():
+			_float_text("Arco-íris!", 1))
 	model.won.connect(_on_won)
 	model.lost.connect(_on_lost)
 	mon.purchased.connect(func(_sku: String) -> void:
@@ -92,7 +107,7 @@ func _ready() -> void:
 		board.build_level())
 	level = save.level
 	_start(level)
-	if save.daily_available():
+	if save.daily_available() and not save.first_launch:
 		_show_daily()
 
 
@@ -111,7 +126,8 @@ func _start(lv: int) -> void:
 	level_coins = 0
 	_layout()
 	board.build_level()
-	lbl_hint.visible = lv <= 2
+	lbl_hint.visible = false
+	tut.clear()
 	sfx.play("start")
 	_refresh_hud()
 	if not save.can_play():
@@ -120,7 +136,35 @@ func _start(lv: int) -> void:
 	if LevelGen.is_hard(lv):
 		get_tree().create_timer(0.6).timeout.connect(func() -> void:
 			_float_text("Nível difícil!", 2, RED_SOFT))
+	_level_tips()
 	_maybe_offer()
+
+
+## Apresenta cada obstáculo na primeira vez que um deles fica livre.
+func _obstacle_tips() -> void:
+	if model.state != "playing" or is_paused() or tut.active():
+		return
+	if tut.seen("rainbow") and tut.seen("wrapped"):
+		return
+	for id in model.tiles.size():
+		if not board._tile_nodes.has(id) or not model.is_free(id):
+			continue
+		if model.tiles[id]["rainbow"] and tut.tip("rainbow", "Doce arco-íris! Ao passar por uma caixa, ele puxa da esteira os doces daquela cor.", id, Vector2(-1, -1), 7.0):
+			return
+		if model.is_wrapped(id) and tut.tip("wrapped", "Doce embrulhado! O número mostra quantas caixas você precisa fechar para abri-lo.", id, Vector2(-1, -1), 7.0):
+			return
+
+
+func _level_tips() -> void:
+	if level == 1:
+		var order: Array = LevelGen.generate(level)["order"]
+		get_tree().create_timer(0.9).timeout.connect(func() -> void:
+			tut.tip("first_tap", "Toque neste doce!", int(order[0])))
+	elif level >= 3 and not tut.seen("booster"):
+		var b: Button = booster_buttons["magnet"]
+		if tut.tip("booster", "Presente: 1 Ímã! Ele puxa direto para as caixas os doces que elas pedem.", -1, b.position + b.size / 2.0, 6.0):
+			save.boosters["magnet"] += 1
+			save.save_file()
 
 
 func _on_won() -> void:
@@ -235,6 +279,7 @@ func on_collector_closed(_c: int) -> void:
 	sfx.play("done%d" % clampi(combo - 1, 0, 3))
 	Input.vibrate_handheld(30)
 	picture_pulse = 1.0
+	tut.tip("first_close", "3 doces iguais fecham a caixa e pintam a imagem lá em cima!", -1, picture_rect.get_center(), 4.5)
 	if combo >= 2:
 		_float_text(COMBO_WORDS[clampi(combo - 2, 0, COMBO_WORDS.size() - 1)] + "  x%d" % combo, combo)
 	_refresh_hud()
@@ -397,6 +442,13 @@ func tap_screen(p: Vector2) -> void:
 	var id := board.pick(p)
 	if id < 0:
 		return
+	if model.is_free(id) and model.is_wrapped(id):
+		board.reject(id)
+		sfx.play("reject")
+		_float_text("Feche mais %d caixa(s)" % int(model.tiles[id]["wrap"]), 0, Color(1, 0.8, 0.9))
+		return
+	if not model.is_free(id):
+		tut.tip("not_free", "Esse doce está coberto. Toque nos doces de cima, os mais brilhantes.", -1, Vector2(-1, -1), 4.5)
 	if not model.is_free(id) or model.occupied() >= model.capacity:
 		board.reject(id)
 		sfx.play("reject")
@@ -406,6 +458,10 @@ func tap_screen(p: Vector2) -> void:
 	slot = model.tap(id, slot)
 	if slot >= 0:
 		board.on_tap(id, slot)
+		if tut.target_tile >= 0:
+			tut.clear()
+			if level == 1:
+				tut.tip("first_belt", "A esteira leva o doce até a caixa da mesma cor.", -1, Vector2(-1, -1), 4.0)
 		sfx.play("pop", randf_range(0.92, 1.12))
 		Input.vibrate_handheld(12)
 		lbl_hint.visible = false
@@ -426,6 +482,12 @@ func _process(delta: float) -> void:
 	elif occ == model.capacity - 1:
 		warn = 0.5
 	board.set_warning(warn)
+	tip_timer += delta
+	if tip_timer >= 0.5:
+		tip_timer = 0.0
+		_obstacle_tips()
+	if model.state == "playing" and occ > 0 and occ >= model.capacity - 2 and not is_paused():
+		tut.tip("belt_full", "Cuidado! Se a esteira lotar, você perde. Pegue primeiro os doces que as caixas pedem.", -1, Vector2(-1, -1), 5.5)
 	if warn > 0.0 and not was_warning and model.state == "playing":
 		sfx.play("warn")
 	was_warning = warn > 0.0

@@ -107,18 +107,18 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'mahjong123' }}
         run: |
           mkdir -p build
-          ~/godot/godot --headless --path . --export-release "Android" build/tile-flow.apk
-          test -s build/tile-flow.apk
+          ~/godot/godot --headless --path . --export-release "Android" build/sugar-loop.apk
+          test -s build/sugar-loop.apk
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Publicar Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.name }}
-          name: Tile Flow ${{ steps.version.outputs.name }}
+          name: Sugar Loop ${{ steps.version.outputs.name }}
           body: |
-            Protótipo do Tile Flow, gerado a partir do commit ${{ github.sha }} (assinatura: chave ${{ steps.keystore.outputs.kind }}).
-            No Android: baixe `tile-flow.apk` e abra para instalar.
+            Sugar Loop, gerado a partir do commit ${{ github.sha }} (assinatura: chave ${{ steps.keystore.outputs.kind }}).
+            No Android: baixe `sugar-loop.apk` e abra para instalar.
             (Pode ser preciso permitir "instalar apps desconhecidos" para o navegador.)
           files: build/*.apk
           make_latest: true

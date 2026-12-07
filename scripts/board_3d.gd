@@ -134,7 +134,39 @@ void fragment() {
 	add_child(_floor)
 
 
-func _candy_material(kind: int, dim: bool) -> StandardMaterial3D:
+var _rainbow_mat: ShaderMaterial
+var _wrap_mat: StandardMaterial3D
+
+
+func _rainbow_material() -> ShaderMaterial:
+	if _rainbow_mat != null:
+		return _rainbow_mat
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+uniform float dim = 0.0;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+vec3 hue(float h) {
+	vec3 k = vec3(1.0, 2.0 / 3.0, 1.0 / 3.0);
+	return clamp(abs(fract(vec3(h) + k) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+void fragment() {
+	vec3 c = hue(wpos.x * 1.6 + wpos.z * 1.1 + TIME * 0.35);
+	ALBEDO = mix(c * 0.9 + 0.1, vec3(0.4), dim);
+	ROUGHNESS = 0.15;
+	SPECULAR = 0.8;
+	EMISSION = c * 0.35 * (1.0 - dim);
+}
+"""
+	_rainbow_mat = ShaderMaterial.new()
+	_rainbow_mat.shader = sh
+	return _rainbow_mat
+
+
+func _candy_material(kind: int, dim: bool) -> Material:
+	if kind == LevelGen.RAINBOW and not dim:
+		return _rainbow_material()
 	var cache := _mat_dim if dim else _mat_body
 	if cache.has(kind):
 		return cache[kind]
@@ -269,9 +301,87 @@ func build_level() -> void:
 		tw.tween_property(node, "position", target, 0.45).set_delay(delay).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		tw.tween_property(node, "scale", Vector3.ONE, 0.3).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_tile_nodes[id] = node
+		if int(t.get("wrap", 0)) > 0:
+			_add_wrapper(node, int(t["wrap"]))
 		k += 1
 	refresh_dim()
 	fit_camera()
+
+
+## Embrulho translúcido com laço e o número de caixas que faltam.
+func _add_wrapper(node: Node3D, left: int) -> void:
+	if _wrap_mat == null:
+		_wrap_mat = StandardMaterial3D.new()
+		_wrap_mat.albedo_color = Color(1.0, 0.92, 0.97, 0.62)
+		_wrap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_wrap_mat.roughness = 0.1
+		_wrap_mat.metallic_specular = 1.0
+		_wrap_mat.rim_enabled = true
+		_wrap_mat.rim = 0.8
+	var wrap := Node3D.new()
+	wrap.name = "Wrap"
+	node.add_child(wrap)
+	var shell := MeshInstance3D.new()
+	var w := _tile_w * 1.1
+	shell.mesh = RoundBox.build(w, w, _tile_h * 1.25, w * 0.32, w * 0.16, w * 0.06, _tile_h * 0.2, 6, 4)
+	shell.material_override = _wrap_mat
+	shell.position.y = -_tile_h * 0.05
+	wrap.add_child(shell)
+	var ribbon := MeshInstance3D.new()
+	var rb := BoxMesh.new()
+	rb.size = Vector3(_tile_w * 1.14, _tile_h * 1.3, _tile_w * 0.16)
+	ribbon.mesh = rb
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(1.0, 0.3, 0.55)
+	rm.roughness = 0.3
+	ribbon.material_override = rm
+	ribbon.position.y = _tile_h * 0.6
+	wrap.add_child(ribbon)
+	var label := Label3D.new()
+	label.name = "Count"
+	label.text = str(left)
+	label.font_size = 96
+	label.outline_size = 22
+	label.modulate = Color(1, 1, 1)
+	label.outline_modulate = Color(0.75, 0.1, 0.4)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.005 * (_tile_w / 0.8)
+	label.position.y = _tile_h * 1.6
+	wrap.add_child(label)
+
+
+func on_wrap_changed(id: int, left: int) -> void:
+	var node: Node3D = _tile_nodes.get(id)
+	if node == null or not node.has_node("Wrap"):
+		return
+	var wrap: Node3D = node.get_node("Wrap")
+	if left > 0:
+		(wrap.get_node("Count") as Label3D).text = str(left)
+		var tw := create_tween()
+		tw.tween_property(wrap, "scale", Vector3.ONE * 1.15, 0.08)
+		tw.tween_property(wrap, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK)
+		return
+	wrap.name = "WrapGone"
+	var tw2 := create_tween().set_parallel(true)
+	tw2.tween_property(wrap, "scale", Vector3.ONE * 1.6, 0.25)
+	tw2.tween_property(wrap, "position:y", 0.4, 0.25)
+	tw2.chain().tween_callback(wrap.queue_free)
+	burst(node.global_position + Vector3(0, _tile_h, 0), Color(1.0, 0.5, 0.75), 18, 2.2)
+
+
+func on_rainbow_used(slot: int, c: int, pulled: Array) -> void:
+	var node: Node3D = _belt_nodes[slot]
+	_belt_nodes[slot] = null
+	_belt_kind[slot] = -1
+	if _arriving.has(slot):
+		node = _arriving[slot]["node"]
+		_arriving.erase(slot)
+	if node != null:
+		var r: Rect2 = host.collector_rects[c]
+		_flyers.append({"node": node, "from": node.position, "to": to3(r.get_center(), 0.5), "t": 0.0, "c": c, "kind": LevelGen.RAINBOW, "vanish": true})
+	for s in pulled:
+		on_absorbed(s, c, model.collector_kind[c] if model.collector_kind[c] >= 0 else 0)
 
 
 func tile_position(id: int) -> Vector3:
@@ -700,6 +810,12 @@ func _update_flyers(delta: float) -> void:
 			done.append(f)
 	for f in done:
 		_flyers.erase(f)
+		if f.get("vanish", false):
+			var vn: Node3D = f["node"]
+			for i in 5:
+				burst(vn.position, Color.from_hsv(i / 5.0, 0.7, 1.0), 14, 3.0)
+			vn.queue_free()
+			continue
 		var st: Dictionary = _collectors[f["c"]]
 		node_to_local(f, st)
 		_land(f)

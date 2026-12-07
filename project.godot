@@ -3,10 +3,11 @@ config_version=5
 
 [application]
 
-config/name="Tile Flow"
-config/description="Tile Flow: doces numa esteira. Protótipo."
+config/name="Sugar Loop"
+config/description="Sugar Loop: Sweet Sort Puzzle"
 config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"
+config/icon="res://icon.png"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 boot_splash/bg_color=Color(0.17, 0.09, 0.22, 1)
 run/max_fps=60

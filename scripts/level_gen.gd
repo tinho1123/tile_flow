@@ -1,6 +1,6 @@
 class_name LevelGen
 extends RefCounted
-## Gera níveis do Tile Flow com solução garantida.
+## Gera níveis do Sugar Loop com solução garantida.
 ##
 ## Peças ficam em camadas (como no mahjong solitaire). Uma peça está livre
 ## quando nenhuma peça de camada acima a cobre. O gerador remove as peças em
@@ -12,6 +12,11 @@ extends RefCounted
 const KIND_POOL := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 const MIN_TILES := 9
+## Doce arco-íris (curinga). Não pertence a nenhum trio.
+const RAINBOW := 100
+## Níveis em que cada obstáculo começa a aparecer.
+const WRAP_FROM := 8
+const RAINBOW_FROM := 14
 
 
 static func is_hard(level: int) -> bool:
@@ -40,6 +45,8 @@ static func params(level: int) -> Dictionary:
 		"slots": 16,
 		"speed": speed,
 		"hard": hard,
+		"wraps": clampi(2 + (n - WRAP_FROM) / 6, 2, 8) if n >= WRAP_FROM else 0,
+		"rainbows": (1 + (1 if n % 3 == 0 else 0)) if n >= RAINBOW_FROM else 0,
 	}
 
 
@@ -48,7 +55,8 @@ static func seed_for(level: int) -> int:
 
 
 ## Retorna {"tiles": Array[Dictionary], "order": Array[int], "queue": Array[int], "params": Dictionary}.
-## Cada peça: {"id", "layer", "pos" (Vector2, em células), "kind"}.
+## Cada peça: {"id", "layer", "pos" (Vector2, em células), "kind", "wrap", "rainbow"}.
+## "wrap" > 0: doce embrulhado; desembrulha depois de "wrap" caixas fechadas.
 static func generate(level: int, seed_value: int = -1) -> Dictionary:
 	var p := params(level)
 	var rng := RandomNumberGenerator.new()
@@ -68,7 +76,7 @@ static func generate(level: int, seed_value: int = -1) -> Dictionary:
 					continue
 				if l > 0 and not _supported(tiles, l, pos):
 					continue
-				tiles.append({"layer": l, "pos": pos, "kind": -1})
+				tiles.append({"layer": l, "pos": pos, "kind": -1, "wrap": 0, "rainbow": false})
 
 	# Garante o mínimo de peças preenchendo a camada de baixo.
 	if tiles.size() < MIN_TILES:
@@ -76,14 +84,15 @@ static func generate(level: int, seed_value: int = -1) -> Dictionary:
 			for c in int(p["cols"]):
 				var pos0 := Vector2(c, r)
 				if not _has_at(tiles, 0, pos0):
-					tiles.append({"layer": 0, "pos": pos0, "kind": -1})
+					tiles.append({"layer": 0, "pos": pos0, "kind": -1, "wrap": 0, "rainbow": false})
 				if tiles.size() >= MIN_TILES:
 					break
 			if tiles.size() >= MIN_TILES:
 				break
 
-	# Total múltiplo de 3: tira peças livres do topo.
-	while tiles.size() % 3 != 0:
+	# Doces comuns em múltiplo de 3 (os arco-íris ficam de fora dos trios).
+	var rainbows: int = p["rainbows"]
+	while (tiles.size() - rainbows) % 3 != 0:
 		var free := _free_indices(tiles, [])
 		tiles.remove_at(free[rng.randi() % free.size()])
 
@@ -99,6 +108,15 @@ static func generate(level: int, seed_value: int = -1) -> Dictionary:
 		order.append(pick)
 		removed.append(pick)
 
+	# Arco-íris: alguns doces da ordem (nunca os 3 primeiros) viram curinga.
+	var regular: Array = order.duplicate()
+	for r in rainbows:
+		var idx := rng.randi_range(3, regular.size() - 1)
+		var rid: int = regular[idx]
+		tiles[rid]["kind"] = RAINBOW
+		tiles[rid]["rainbow"] = true
+		regular.remove_at(idx)
+
 	# Desenhos: sorteia o conjunto do nível e percorre em ciclos embaralhados,
 	# para que todos apareçam.
 	var pool := KIND_POOL.duplicate()
@@ -106,14 +124,27 @@ static func generate(level: int, seed_value: int = -1) -> Dictionary:
 	var kinds := pool.slice(0, int(p["kinds"]))
 	var bag: Array = []
 	var queue: Array = []
-	for g in order.size() / 3:
+	for g in regular.size() / 3:
 		if bag.is_empty():
 			bag = kinds.duplicate()
 			_shuffle(bag, rng)
 		var k: int = bag.pop_back()
 		queue.append(k)
 		for j in 3:
-			tiles[order[g * 3 + j]]["kind"] = k
+			tiles[regular[g * 3 + j]]["kind"] = k
+
+	# Embrulhados: o doce na posição j da ordem só é necessário depois que os
+	# j/3 trios anteriores foram tocados. Como até 3 caixas abertas podem
+	# dividir doces da mesma cor sem fechar, garantimos só j/3 - 2 caixas
+	# fechadas; o número do embrulho fica <= j/3 - 2.
+	var candidates: Array = []
+	for j in regular.size():
+		if j / 3 - 2 >= 1:
+			candidates.append(j)
+	_shuffle(candidates, rng)
+	for w in mini(int(p["wraps"]), candidates.size()):
+		var j: int = candidates[w]
+		tiles[regular[j]]["wrap"] = rng.randi_range(1, mini(3, j / 3 - 2))
 
 	return {"tiles": tiles, "order": order, "queue": queue, "params": p}
 

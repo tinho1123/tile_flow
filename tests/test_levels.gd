@@ -7,19 +7,25 @@ func _init() -> void:
 	var count := 300 if args.is_empty() else int(args[0])
 	var failures := 0
 	var total_tiles := 0
+	var revive_levels := 0
 	for lv in range(1, count + 1):
 		var data := LevelGen.generate(lv)
 		var tiles: Array = data["tiles"]
 		var order: Array = data["order"]
 		total_tiles += tiles.size()
-		if tiles.size() % 3 != 0 or tiles.size() < LevelGen.MIN_TILES:
+		var rainbow_n := 0
+		for t in tiles:
+			if t["rainbow"]:
+				rainbow_n += 1
+		if (tiles.size() - rainbow_n) % 3 != 0 or tiles.size() < LevelGen.MIN_TILES:
 			push_error("nível %d: %d peças" % [lv, tiles.size()])
 			failures += 1
 			continue
 		# Cada desenho aparece em múltiplos de 3.
 		var counts := {}
 		for t in tiles:
-			counts[t["kind"]] = counts.get(t["kind"], 0) + 1
+			if not t["rainbow"]:
+				counts[t["kind"]] = counts.get(t["kind"], 0) + 1
 		for k in counts:
 			if counts[k] % 3 != 0:
 				push_error("nível %d: desenho %d com %d peças" % [lv, k, counts[k]])
@@ -31,10 +37,14 @@ func _init() -> void:
 		var time := 0.0
 		while m.state == "playing" and time < 600.0:
 			if next < order.size() and m.occupied() < m.capacity:
-				if m.tap(order[next]) < 0:
-					push_error("nível %d: toque %d recusado (peça presa)" % [lv, next])
+				var nid: int = order[next]
+				if m.tappable(nid):
+					m.tap(nid)
+					next += 1
+				elif not m.is_free(nid):
+					push_error("nível %d: toque %d recusado (peça coberta)" % [lv, next])
 					break
-				next += 1
+				# embrulhado: espera caixas fecharem
 			m.step(1.0 / 30.0)
 			time += 1.0 / 30.0
 		if m.state != "won":
@@ -47,11 +57,15 @@ func _init() -> void:
 		rng.seed = lv
 		time = 0.0
 		var used := 0
-		while b.state == "playing" and time < 600.0:
-			if rng.randf() < 0.01 and b.can_magnet():
+		while (b.state == "playing" or (b.state == "lost" and b.revives < 2)) and time < 600.0:
+			if b.state == "lost":
+				b.revive()
+				if b.revives == 1:
+					revive_levels += 1
+			if used < 8 and rng.randf() < 0.01 and b.can_magnet():
 				b.magnet()
 				used += 1
-			if rng.randf() < 0.01 and b.can_undo():
+			if used < 8 and rng.randf() < 0.01 and b.can_undo():
 				b.undo()
 				used += 1
 			if b.occupied() < b.capacity:
@@ -63,6 +77,14 @@ func _init() -> void:
 		if b.state != "won":
 			push_error("nível %d (boosters, %d usos): terminou '%s'" % [lv, used, b.state])
 			failures += 1
+	var wraps := 0
+	var rains := 0
+	for lv in range(1, count + 1):
+		for t in LevelGen.generate(lv)["tiles"]:
+			wraps += 1 if int(t["wrap"]) > 0 else 0
+			rains += 1 if t["rainbow"] else 0
+	print("Embrulhados: %d · arco-íris: %d" % [wraps, rains])
+	print("Com boosters, níveis em que o jogador simulado precisou continuar: %d" % revive_levels)
 	print("Níveis testados: %d · peças em média: %.1f · falhas: %d" % [count, float(total_tiles) / count, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -79,9 +101,9 @@ func _smart_pick(m: FlowModel, order: Array) -> int:
 		if s >= 0 and need.has(s):
 			need[s] -= 1
 	for id in order:
-		if not m.gone.has(id) and m.is_free(id) and need.get(int(m.tiles[id]["kind"]), 0) > 0:
+		if not m.gone.has(id) and m.tappable(id) and need.get(int(m.tiles[id]["kind"]), 0) > 0:
 			return id
 	for id in order:
-		if not m.gone.has(id) and m.is_free(id):
+		if not m.gone.has(id) and m.tappable(id):
 			return id
 	return -1

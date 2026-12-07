@@ -1,6 +1,6 @@
-# Tile Flow
+# Sugar Loop: Sweet Sort Puzzle
 
-Puzzle de esteira com doces coloridos, feito em Godot 4.5. Nome provisório.
+Puzzle de esteira com doces coloridos, feito em Godot 4.5.
 
 ## Como se joga
 
@@ -14,6 +14,13 @@ Puzzle de esteira com doces coloridos, feito em Godot 4.5. Nome provisório.
 Todo nível tem solução garantida: o gerador escolhe uma ordem válida de remoção e monta a fila de caixas a partir dela.
 
 A cada 5 níveis (um capítulo) uma imagem em pixel art fica completa.
+
+## Obstáculos
+
+- **Doce embrulhado** (a partir do nível 8): mostra quantas caixas faltam fechar para ele abrir. Se o jogador ficar sem jogada, os embrulhos abrem sozinhos.
+- **Doce arco-íris** (a partir do nível 14): doce extra que, ao passar por uma caixa, puxa da esteira os doces daquela cor.
+
+Um tutorial guiado (mão apontando e balões) ensina os primeiros passos e apresenta cada obstáculo e o primeiro booster.
 
 ## Estrutura
 
@@ -31,6 +38,7 @@ A cada 5 níveis (um capítulo) uma imagem em pixel art fica completa.
 | `scripts/monetization.gd` | Anúncios e compras (simulados) e regras de quando mostrar anúncio |
 | `scripts/remote_config.gd` | Preços, recompensas e regras de anúncio ajustáveis |
 | `scripts/ui_kit.gd` | Botões e painéis no estilo doce |
+| `scripts/tutorial.gd` | Tutorial guiado e dicas que aparecem uma única vez |
 | `tests/test_levels.gd` | Joga 300 níveis até o fim (com e sem boosters) e confere que todos são vencíveis |
 
 ## Monetização
@@ -49,4 +57,4 @@ A cada push na `main`, o GitHub Actions roda os testes, gera o APK e publica num
 
 ## Status
 
-Fase 1 do GDD: protótipo jogável em 3D, com efeitos, combos, música e sons. Monetização implementada em modo simulado. Ainda sem obstáculos.
+Fase 1 do GDD: protótipo jogável em 3D, com efeitos, combos, música e sons. Monetização implementada em modo simulado; tutorial e dois obstáculos.
