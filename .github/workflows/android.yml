@@ -35,7 +35,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VERSION }}-android
+          key: godot-${{ env.GODOT_VERSION }}-android-gradle
 
       - name: Baixar Godot e templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -48,7 +48,7 @@ jobs:
           curl -sSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           mkdir -p "$dest"
-          unzip -q -j templates.tpz "templates/android_release.apk" "templates/android_debug.apk" "templates/version.txt" -d "$dest"
+          unzip -q -j templates.tpz "templates/android_release.apk" "templates/android_debug.apk" "templates/android_source.zip" "templates/version.txt" -d "$dest"
           rm templates.tpz
 
       - name: Configurar SDK do Android no Godot
@@ -68,6 +68,14 @@ jobs:
 
       - name: Testes da lógica (300 níveis jogados até o fim)
         run: ~/godot/godot --headless --path . -s tests/test_levels.gd -- 300
+
+      - name: Testes das notificações
+        run: ~/godot/godot --headless --path . -s tests/test_notifications.gd
+
+      - name: Instalar template de build Gradle do Android
+        run: |
+          ~/godot/godot --headless --path . --install-android-build-template
+          test -f android/build/build.gradle
 
       - name: Versão
         id: version

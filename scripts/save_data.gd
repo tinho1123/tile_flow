@@ -21,6 +21,8 @@ var daily_streak := 0
 var sessions := 0
 var sound := true
 var music := true
+var notif_on := true          ## notificações ligadas nas configurações
+var notif_asked := false      ## já perguntamos se quer avisos
 var first_launch := true
 
 
@@ -56,6 +58,8 @@ func load_file() -> void:
 	sessions = int(cfg.get_value("p", "sessions", 0))
 	sound = bool(cfg.get_value("s", "sound", true))
 	music = bool(cfg.get_value("s", "music", true))
+	notif_on = bool(cfg.get_value("s", "notif_on", true))
+	notif_asked = bool(cfg.get_value("s", "notif_asked", false))
 
 
 func _new_player() -> void:
@@ -86,6 +90,8 @@ func save_file() -> void:
 	cfg.set_value("p", "sessions", sessions)
 	cfg.set_value("s", "sound", sound)
 	cfg.set_value("s", "music", music)
+	cfg.set_value("s", "notif_on", notif_on)
+	cfg.set_value("s", "notif_asked", notif_asked)
 	cfg.save(PATH)
 
 

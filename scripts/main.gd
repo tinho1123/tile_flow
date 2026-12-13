@@ -27,6 +27,7 @@ var sfx := Sfx.new()
 var save := SaveData.new()
 var mon := Monetization.new()
 var tut := Tutorial.new()
+var notifier := Notifier.new()
 var level := 1
 
 # Layout do plano virtual (mesmas unidades do Control).
@@ -53,8 +54,7 @@ var lbl_status: Label
 var lbl_hint: Label
 var btn_coins: Button
 var btn_restart: Button
-var btn_sound: Button
-var btn_music: Button
+var btn_menu: Button
 var booster_buttons := {}
 var modal: Control
 var box_panel := StyleBoxFlat.new()
@@ -73,6 +73,17 @@ func _ready() -> void:
 	mon.save = save
 	mon.sfx = sfx
 	add_child(mon)
+	notifier.save = save
+	add_child(notifier)
+	notifier.permission_changed.connect(func(granted: bool) -> void:
+		save.notif_on = granted
+		save.save_file())
+	# Pede a permissão de notificações no primeiro acesso (uma única vez).
+	notifier.initialized.connect(func() -> void:
+		if not save.notif_asked and not notifier.has_permission():
+			save.notif_asked = true
+			save.save_file()
+			notifier.request_permission())
 	board.host = self
 	board.model = model
 	add_child(board)
@@ -332,8 +343,7 @@ func _layout() -> void:
 	lbl_level.position = Vector2(26, 18)
 	lbl_lives.position = Vector2(26, 78)
 	btn_restart.position = Vector2(s.x - 22 - 60, 18)
-	btn_music.position = Vector2(s.x - 22 - 60 * 2 - 8, 18)
-	btn_sound.position = Vector2(s.x - 22 - 60 * 3 - 16, 18)
+	btn_menu.position = Vector2(s.x - 22 - 60 * 2 - 8, 18)
 	btn_coins.position = Vector2(s.x - 22 - 196, 92)
 	btn_coins.size = Vector2(196, 56)
 	lbl_status.position = Vector2(0, hud_h - 46)
@@ -554,18 +564,8 @@ func _make_ui() -> void:
 
 	btn_restart = _button("↻", PINK, Vector2(60, 60), 32)
 	btn_restart.pressed.connect(_ask_restart)
-	btn_music = _button("♪", PURPLE, Vector2(60, 60), 32)
-	btn_music.pressed.connect(func() -> void:
-		sfx.set_music(not sfx.music_on)
-		save.music = sfx.music_on
-		save.save_file()
-		_refresh_toggles())
-	btn_sound = _button("♫", Color(0.2, 0.7, 0.85), Vector2(60, 60), 28)
-	btn_sound.pressed.connect(func() -> void:
-		sfx.sound_on = not sfx.sound_on
-		save.sound = sfx.sound_on
-		save.save_file()
-		_refresh_toggles())
+	btn_menu = _button("≡", PURPLE, Vector2(60, 60), 34)
+	btn_menu.pressed.connect(_show_settings)
 	btn_coins = _button("", Color(0.95, 0.65, 0.15), Vector2(196, 56), 28)
 	btn_coins.pressed.connect(_show_shop)
 	for key in ["undo", "magnet", "space"]:
@@ -573,18 +573,12 @@ func _make_ui() -> void:
 		var b := _button("", info["color"], Vector2(190, 94), 26)
 		b.pressed.connect(_use_booster.bind(key))
 		booster_buttons[key] = b
-	_refresh_toggles()
 
 
 func _button(text: String, color: Color, min_size: Vector2, font := 28) -> Button:
 	var b := UiKit.candy_button(text, color, min_size, font, sfx)
 	add_child(b)
 	return b
-
-
-func _refresh_toggles() -> void:
-	btn_sound.modulate = Color.WHITE if sfx.sound_on else Color(1, 1, 1, 0.4)
-	btn_music.modulate = Color.WHITE if sfx.music_on else Color(1, 1, 1, 0.4)
 
 
 func _float_text(text: String, strength: int, color := GOLD) -> void:
@@ -849,6 +843,44 @@ func _short_reward(r: Dictionary) -> String:
 		if r.has(k):
 			parts.append("%s×%d" % [BOOSTER_INFO[k]["icon"], int(r[k])])
 	return "\n".join(parts)
+
+
+func _show_settings() -> void:
+	var on_off := func(v: bool) -> String: return "ligado" if v else "desligado"
+	var buttons: Array = [
+		{"text": "Som: " + on_off.call(sfx.sound_on), "color": Color(0.2, 0.7, 0.85), "cb": func() -> void:
+			sfx.sound_on = not sfx.sound_on
+			save.sound = sfx.sound_on
+			save.save_file()
+			_show_settings()},
+		{"text": "Música: " + on_off.call(sfx.music_on), "color": PURPLE, "cb": func() -> void:
+			sfx.set_music(not sfx.music_on)
+			save.music = sfx.music_on
+			save.save_file()
+			_show_settings()},
+	]
+	if notifier.available():
+		var notif_active := save.notif_on and notifier.has_permission()
+		buttons.append({"text": "Avisos: " + ("ligados" if notif_active else "desligados"), "color": PINK, "cb": func() -> void:
+			if notif_active:
+				save.notif_on = false
+				save.save_file()
+				notifier.cancel_all()
+			elif notifier.has_permission():
+				save.notif_on = true
+				save.save_file()
+			elif save.notif_asked:
+				# Já negado antes: o Android só deixa ligar pelas configurações do app.
+				notifier.open_app_settings()
+				save.notif_on = true
+				save.save_file()
+			else:
+				save.notif_asked = true
+				save.save_file()
+				notifier.request_permission()
+			_show_settings()})
+	buttons.append({"text": "Fechar", "color": GRAY, "height": 64, "font": 26, "cb": _close_modal})
+	_show_modal("Configurações", "", buttons)
 
 
 ## Ofertas únicas em momentos de bom humor (início de nível, não após derrota).
