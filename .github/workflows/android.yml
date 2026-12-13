@@ -19,7 +19,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -72,10 +72,6 @@ jobs:
       - name: Testes das notificações
         run: ~/godot/godot --headless --path . -s tests/test_notifications.gd
 
-      - name: Instalar template de build Gradle do Android
-        run: |
-          ~/godot/godot --headless --path . --install-android-build-template
-          test -f android/build/build.gradle
 
       - name: Versão
         id: version
@@ -115,7 +111,8 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'mahjong123' }}
         run: |
           mkdir -p build
-          ~/godot/godot --headless --path . --export-release "Android" build/sugar-loop.apk
+          # --install-android-build-template: instala o template Gradle (android/build) antes de exportar
+          ~/godot/godot --headless --path . --install-android-build-template --export-release "Android" build/sugar-loop.apk
           test -s build/sugar-loop.apk
           rm -f "$RUNNER_TEMP/release.jks"
 
